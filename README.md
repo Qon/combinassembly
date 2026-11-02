@@ -73,24 +73,26 @@ If you try assembling the `const` programs above you will notice some other comb
 
 ### Instructions `arith` and `decid`
 
-    arith   [A], [+],  3, [C]
+    arith   [A], "+",  3, [C]
 
-creates an arithmetic combinator which is configured just like you would expect, with each argument being defined in same order as in Factorio GUI.
+creates an arithmetic combinator which is configured just like you would expect, with each argument being defined in same order as in Factorio GUI. 
 
-    decid   [A], [=], [B], [C]
+Both [] and "" can be used for strings, they have the exact same meaning. I recommend using the syntax [] when you mean a Factorio signal and "" for any other string, for designating combinator mode or connection point.
+
+    decid   [A], "=", [B], [C]
 
 `decid` is similarly the keyword for decider combinators. You can use integer constants instead of signals and `[each]`, `[anything]` and `[everything]` just like when configuring combinators in game, with the same rules.
 
 ```python
-    arith   [A], [*], [B], [C]  ,            , [in], [out]
-    decid   [A], [>], [B], [C] 1, [V] 5 [W] 6, [in], [out], [Z] 7
+    arith   [A], "*", [B], [C]  ,            , "in", "out"
+    decid   [A], ">", [B], [C] 1, [V] 5 [W] 6, "in", "out", [Z] 7
 ```
 
 The `arith` and `decid` combinators should also be configured with wiring, here `[in]` and `[out]` are used. You can skip writing arguments you don't need for these combinators, here the 5th and 8th argument for `arith` was skipped. The 5th argument adds signals to the constant combinator after which otherwise just holds the `[black]` address. The 8th arguments specifies the extra signals on the constant combinator on the input side, which only exists if there are signals defined for it.
 
 The 4th argument (output signal selector) for `decid` is `[C] 1`, setting a value for output signal to 1 means that the "output 1" mode for the decider combinator will be chosen, if it is 0 or undefined the "input value" mode is selected.
 
-The 2nd argument is used to configure the operation of the arithmetic/decider combinator, same string as written in the combinator configuration GUI in Factorio. Instead of `[≥]`, `[≠]` and `[≤]` you can use `[>=]`, `[!=]` and `[<=]` for your keyboard convinience.
+The 2nd argument is used to configure the operation of the arithmetic/decider combinator, same string as written in the combinator configuration GUI in Factorio. Instead of `"≥"`, `"≠"` and `"≤"` you can use `">"=`, `"!="` and `"<="` for your keyboard convinience.
 
 ### Pseudo-instructions `nop` and `cnop`
 
@@ -114,7 +116,7 @@ The macro system gives a powerful way to extend the language with new combinatio
                 # so that each expansion gets a unique label. "ip" is always defined as a label to the 
                 # current operation where it is used so here I would actually recommend against defining
                 # it, but it works and is here for demonstration purposes.
-    const   [J] ip + 2 - label, [jump]
+    const   [J] ip + 2 - label, "jump"
     nop
 %   # end of macro definition
 ```
@@ -132,7 +134,7 @@ There are a few assembler directives. Directives start on a line with `.` follow
 
 #### Registers
 
-Some `.define`'s have a special meaning. `ic` and `mc` when defined creates that many `ic` and `mc` registers (up to 20 ic + mc supported). The registers are read with wire connection `[ic] 0` to `[ic] ic - 1`, and similarly for `[mc]` registers.
+Some `.define`'s have a special meaning. `ic` and `mc` when defined creates that many `ic` and `mc` registers (up to 20 ic + mc supported). The registers are read with wire connection `"ic" 0` to `"ic" ic - 1`, and similarly for `"mc"` registers.
 
 ### Directive `.global`
 
@@ -161,12 +163,12 @@ Used to define Read Only Memory. Will be placed in RAM memory space and read fro
     jump    loop
 
 %jump     label
-    const   [J] ip + 2 - label, [jump]
+    const   [J] ip + 2 - label, "jump"
     nop
 %
 ```
 
-Lines starting with `:` followed by just an identifier define a label (to a value set by the assembler) which can be used like any constant, except not inside expressions of other directives. Here the output of the `const` instruction is to the `[jump]`  register which hold the instruction pointer. The `[J]` value will be a relative jump backwards this many steps! For forward jumps use negative values! `ip` will be resolved to the address of the instruction it is currently used in, after macro expansion and `.define` expansion. `jump` will set the intruction pointer to the label value. It calculates the relative jump necessary to do the static jump by "subtracting" the current `ip` and "adding" the target label address, with adjustment of "2" to compensate for the duration of the jump macro (const + nop).
+Lines starting with `:` followed by just an identifier define a label (to a value set by the assembler) which can be used like any constant, except not inside expressions of other directives. Here the output of the `const` instruction is to the `"jump"`  register which hold the instruction pointer. The `[J]` value will be a relative jump backwards this many steps! For forward jumps use negative values! `ip` will be resolved to the address of the instruction it is currently used in, after macro expansion and `.define` expansion. `jump` will set the intruction pointer to the label value. It calculates the relative jump necessary to do the static jump by "subtracting" the current `ip` and "adding" the target label address, with adjustment of "2" to compensate for the duration of the jump macro (const + nop).
 
 # TODO
 

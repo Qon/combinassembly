@@ -100,10 +100,10 @@ function tokenize(code) {
   let column = 1
   let tokens = []
 
-  function tokenize_signal() {
+  function tokenize_signal(chr) {
     let i = 1
-    for (; c + i < code.length && /[^\n\]\.]/.test(code[c + i]); ++i) {}
-    if (c + i == code.length || code[c + i] != ']') {
+    for (; c + i < code.length && (chr == '"' ? /[^\n"\.]/ : /[^\n\]\.]/).test(code[c + i]); ++i) {}
+    if (c + i == code.length || (chr == '"' ? code[c + i] != '"' : code[c + i] != ']')) {
       return {token: 'TOKEN_ERROR', line, column: column + i}
     }
     ++i
@@ -143,8 +143,8 @@ function tokenize(code) {
       tokens.push(token)
       continue;
     }
-    if ('[' == chr) {
-      let token = tokenize_signal()
+    if (['[', '"'].includes(chr)) {
+      let token = tokenize_signal(chr)
       if (token.token == 'TOKEN_ERROR') return [token]
       token.line = line
       token.column = column
