@@ -10,6 +10,7 @@ const DECID = 'decid'
 const CONST = 'const2'
 const NONE = 'const'
 const NOP = 'nop'
+const SUBLEQ = 'subleq'
 const CNOP = 'cnop'
 const VOID = 'void'
 const value_keywords = 'ip'.split(' ')
@@ -95,6 +96,7 @@ function deepcopy(obj) {
 
 
 function tokenize(code) {
+  code = code.replaceAll(/\r/g, '')
   let c = 0
   let line = 1
   let column = 1
@@ -123,7 +125,7 @@ function tokenize(code) {
       ++column
       continue;
     }
-    if ('\n' == chr) {
+    if ('\n' == chr /*|| '\r' == chr*/) {
       let token = {token: 'EOL', line, column}
       tokens.push(token)
       column = 1
@@ -191,9 +193,15 @@ function parse(tokens) {
   let bracket_depth = 0
 
   function peek() {
-    if (t >= tokens) {
+    if (t >= tokens.length) {
       throw new Error(`Parse Error: Expected a token but found EOF`)
     } else return tokens[t].token
+  }
+
+  function lookahead(k) {
+    if (t+k < tokens.length) {
+      return tokens[t+k].token
+    }
   }
 
   function eat(type, keyword) {
@@ -237,11 +245,8 @@ function parse(tokens) {
         eat('EOL')
         continue;
       }
-      if (peek() == ':') {
-        operations.push(parse_label_definition())
-      }
-      let operation = parse_operation()
-      operations.push(operation)
+      let node = parse_label_or_operation_or_directive()
+      operations.push(node)
     }
     let pct_token = eat('%')
     if (brace_counter > 0) throw new Error(`Macro ended with brackets left opened L:${pct_token.line} C:${pct_token.column}`, {cause: pct_token})
@@ -277,14 +282,23 @@ function parse(tokens) {
       let value = parse_expression()
       return {node: 'directive', directive, name, value, lc: [lc.line, lc.column]}
     }
+    if (directive.string == 'data') { // SIC1 directive
+      let name = eat('identifier')
+      let value = parse_list(parse_expression)
+      return {node: 'directive', directive, name, value, lc: [lc.line, lc.column]}
+    }
+    if (directive.string == 'local_data') { // SIC1 directive, same as data but local to the macro, which means instanced for each macro use
+      let name = eat('identifier')
+      let value = parse_list(parse_expression)
+      return {node: 'directive', directive, name, value, lc: [lc.line, lc.column]}
+    }
     throw new Error(`Syntax error, invalid directive keyword '${directive.string}' at L:${directive.line} C:${directive.column}`, {cause: directive})
   }
 
   function parse_label() {
-    let lc = eat(':')
-    let label
-    label = eat('identifier')
-    return {node: 'label', label, lc: [lc.line, lc.column]}
+    let label = eat('identifier')
+    eat(':')
+    return {node: 'label', label, lc: [label.line, label.column]}
   }
 
   function parse_macro_parameter() {
@@ -349,6 +363,16 @@ function parse(tokens) {
     return list
   }
 
+  function parse_label_or_operation_or_directive() {
+    if (lookahead(1) == ':') {
+      return parse_label()
+    } else if (peek() == '.') {
+      return parse_directive()
+    } else {
+      return parse_operation()
+    }
+  }
+
   function parse_operation() {
     // console.log('parse_operation()')
     let operator = eat('identifier')
@@ -357,26 +381,21 @@ function parse(tokens) {
     return {node: 'operation', operator, operands, lc: [lc.line, lc.column]}
   }
 
-  function parse_label_definition() {
-    let node = parse_label()
-    eat('EOL')
-    return node
-  }
-
   for (; t < tokens.length;) {
     if (peek() == 'identifier') {
-      let node = parse_operation()
-      parse_tree.push(node)
-      while (peek() == '}') {
-        parse_tree.push(eat('}'))
+      if (lookahead(1) == ':') {
+        let node = parse_label()
+        parse_tree.push(node)
+        continue;
+      } else {
+        let node = parse_operation()
+        parse_tree.push(node)
+        while (peek() == '}') {
+          parse_tree.push(eat('}'))
+        }
+        eat('EOL')
+        continue;
       }
-      eat('EOL')
-      continue;
-    }
-    if (peek() == ':') {
-      let node = parse_label_definition()
-      parse_tree.push(node)
-      continue;
     }
     if (peek() == '%') {
       let node = parse_macro()
@@ -451,6 +470,8 @@ function assemble(parse_tree) {
   let globals_size = new Map()
   let macros = new Map()
   let defines = new Map()
+  let data = new Map()
+  let local_data = new Map()
   let rom_nodes = []
 
   for (let i = 0; i < pt.length; ++i) {
@@ -475,6 +496,8 @@ function assemble(parse_tree) {
       if (op.node == 'label') {
         // op.label.string = op.label.string + '_' + UID++
         modified_labels.set(op.label.string, op.label.string + '_' + UID++)
+      } else if (op.node == 'directive' && op.directive.string == 'local_data') {
+        modified_labels.set(op.name.string, op.name.string + '_' + UID++)
       }
     }
     for (let op of macro.operations) {
@@ -530,7 +553,19 @@ function assemble(parse_tree) {
         node = deepcopy(node)
         node.label.string = modified_labels.get(node.label.string)
       }
-      addressed_units.push(node)
+      if (node.node == 'directive') {
+        if (node.directive.string == 'data') {
+          data.set(node.name.string, node.value)
+        } else if (node.directive.string == 'local_data') {
+          node = deepcopy(node)
+          node.name.string = modified_labels.get(node.name.string)
+          push_expression(node.value, [...macro_lc, node.lc], macro_args, parameters, modified_labels)
+          local_data.set(node.name.string, node.value)
+          addressed_units.push(node)
+        }
+      } else {
+        addressed_units.push(node)
+      }
     }
   }
 
@@ -558,6 +593,12 @@ function assemble(parse_tree) {
         } else {
           throw new Error(`Value keyword '${g.name.string}' is not allowed as defined expression identifier L:${g.name.line} C:${g.name.column}`, {cause: g})
         }
+      } else if (node.directive.string == 'data') {
+        // push_operation(node)
+        data.set(node.name.string, node.value)
+      } else if (node.directive.string == 'local_data') {
+        // push_operation(node)
+        local_data.set(node.name.string, node.value)
       }
     } else if (node.node == 'operation') {
       push_operation(node)
@@ -639,7 +680,7 @@ function assemble(parse_tree) {
         node.address = address
         if (!address_map.has(address)) address_map.set(address, [])
         address_map.get(address).push({node, i})
-        if (node.operator.string == NOP) {
+        if ([NOP].includes(node.operator.string)) {
           if (node.operands.length) {
             let steps = resolve_expression(node.operands, context)
             address += steps
@@ -650,7 +691,7 @@ function assemble(parse_tree) {
             cnop_struct = {node, address, index: i}
           }
           continue
-        } else if (VOID == node.operator.string) continue
+        } else if ([VOID, SUBLEQ].includes(node.operator.string)) continue
         ++address
         continue;
       }
@@ -714,7 +755,7 @@ function assemble(parse_tree) {
 
   context.dynamic = new Map()
 
-  return {addressed_units, operations, defines, mem_size, rom, config, context}
+  return {addressed_units, operations, defines, data, local_data, mem_size, rom, config, context}
 }
 
 
@@ -729,46 +770,70 @@ function assemble(parse_tree) {
 
 
 
-function render_expanded(assembled) {
-  let defines_kvs = []
-  for (let kv of assembled.defines.entries()) defines_kvs.push(kv)
-  // for (let kv of assembled.context.labels.entries()) defines_kvs.push(kv)
+function render_expanded(assembled, convert_labels_to_defines = true, replace_defined_idents, SIC1) {
+  let prepend_idents = SIC1 ? '@' : ''
+  let never_brace = SIC1
+  let term_space = SIC1 ? '' : ' '
+  let comment_addr = !SIC1
+  let comment_chr = SIC1 ? ';' : '#'
+  let output_defines = !SIC1
+  let output_data = SIC1
+  let comment_col = SIC1 ? 40 : 80
 
-  let defines = defines_kvs.map(([k, v])=>`.define ${k} ${opand_render(v, true)}`).join('\n')
+  let defines = output_defines ? Array.from(assembled   .defines.entries()).map(([k, v])=>`.define ${k} ${opand_render(v, true)}`).join('\n') : ''
+  let data =       output_data ? Array.from(assembled      .data.entries()).map(([k, v])=>`${prepend_idents}${k}: .data ${v.map(w=>opand_render(w, true)).join(', ')}`).join('\n') : ''
+  let local_data = output_data ? Array.from(assembled.local_data.entries()).map(([k, v])=>`${prepend_idents}${k}: .data ${v.map(w=>opand_render(w, true)).join(', ')}`).join('\n') : ''
 
-  let ops = assembled.addressed_units.map(op=>{
+  let ops = assembled.addressed_units.filter(u=>u.node != 'directive').map(op=>{
     switch (op.node) {
     case 'operation':
       return `${' '.repeat(4)}${op?.operator?.string} ${
         op?.operands?.map(opand=>opand_render(opand, true)).join(', ')
-      }`.padEnd(80, ' ')
-        + `# ip:${(''+op.address).padStart(5, ' ')}, line: ${op.lc_macros.map(([l,c,m])=>(''+l).padStart(4, ' ')).join(' ')}`
+      }`.padEnd(comment_col, ' ')
+        + `${comment_chr} ` + (comment_addr ? `ip:${(''+op.address).padStart(5, ' ')}, ` : '') + `line: ${op.lc_macros.map(([l,c,m])=>(''+l).padStart(4, ' ')).join(' ')}`
     case 'label':
       let k = op.label.string
       let v = assembled.context.labels.get(k)
-      return `.define ${k} ${opand_render(v, true)}`
+      return convert_labels_to_defines ? `.define ${k} ${opand_render(v, true)}` : `${prepend_idents}${k}:`+ (comment_addr ? ` ${comment_chr} ${opand_render(v, true)}` : '')
+    // case 'directive':
+    //   if (op.directive?.string == 'data') {
+    //     return `${op.name.string}: .data ${op.value.map(opand=>opand_render(opand, true)).join(', ')}`
+    //   }
+    default:
+      return JSON.stringify(op)
     }
   }).join('\n')
 
   let o = []
   if (defines != '') o.push(defines)
   if (ops != '') o.push(ops)
+  if (data != '') o.push(data)
+  if (local_data != '') o.push(local_data)
   return o.join('\n')
 
   function opand_render(opand, skip_parens) {
     if (Array.isArray(opand)) {
       if (opand.length == 0) return ''
       if (opand.length == 1) return opand_render(opand[0])
-      let s = opand.map(opand_render).join(' ')
-      if (skip_parens) return s
+      let s = opand.map(opand_render).join(term_space)
+      if (skip_parens || never_brace) return s
       return '(' + s + ')'
     }
 
     if (opand === undefined) return ''
     if (typeof opand == 'number') return opand
     if (opand.node == 'signals') return signals_render(opand.signals)
-    if (opand.token == 'identifier') return opand.string
     if (opand.token == 'number') return opand.string
+    if (opand.token == 'identifier') {
+      if (replace_defined_idents &&
+        (convert_labels_to_defines || !assembled.context.labels.has(opand.string)) &&
+        // !assembled.data.has(opand.string) &&
+        // !assembled.local_data.has(opand.string) &&
+        assembled.defines.has(opand.string)) {
+        // return `<${opand.string} ${opand_render(assembled.defines.get(opand.string))}>`
+        return opand_render(assembled.defines.get(opand.string))
+      } else return prepend_idents+opand.string
+    }
     return opand.token
   }
 
@@ -1507,7 +1572,7 @@ let get_point_from_multi_connect_bus = (map, regbus, input_colored_count, memr_c
 
 function generate_line(operation, compute_combinators, {regbus, input_colored_count, memr_colored_count}, mem_size, config, context) {
   // console.log('generate_line()', inspect({operation}))
-  if (operation.operator.string == NOP) return NOP
+  if ([NOP, SUBLEQ].includes(operation.operator.string)) return NOP
 
   context.dynamic.set('ip', operation.address)
 
@@ -1871,9 +1936,9 @@ function make_entity_composition(assembled) {
   // Code line
   // line = null  // continuous bus
   for (let i = 0; i < operations.length; ++i) {
-    if (operations[i].operator.string == VOID) continue;
+    if ([VOID, SUBLEQ].includes(operations[i].operator.string)) continue;
     let candidate = generate_line(operations[i], compute_combinators, {regbus, input_colored_count, memr_colored_count}, mem_size, config, context)
-    if (candidate == NOP) continue;
+    if ([NOP].includes(candidate)) continue;
     x = 0
     let prev_line = line
     line = candidate
@@ -2027,8 +2092,15 @@ function run_assembler(codes) {
       sofar.assembled = assembled
       // print('assembled.js', inspect(assembled))
 
-      let expanded = render_expanded(assembled)
+      let SIC1 = assembled.defines.has("SIC1")
+
+      let expanded = render_expanded(assembled, false, SIC1, SIC1)
       sofar.expanded = expanded
+
+      if (SIC1) return {expanded}
+
+      let labels_defined = render_expanded(assembled, true, false)
+      sofar.labels_defined = labels_defined
 
       let entities = make_entity_composition(assembled)
       sofar.entities = entities
@@ -2049,7 +2121,7 @@ function run_assembler(codes) {
 
       blueprints.push(blueprint)
       if (codes.length == 1) {
-        return {/*tokens, parse_tree, assembled,*/ expanded, 'blueprint-JSON': blueprint, 'bp-string': write_blueprint_string(blueprint)}
+        return {/*tokens, parse_tree, assembled,*/ expanded, labels_defined, 'blueprint-JSON': blueprint, 'bp-string': write_blueprint_string(blueprint)}
       }
     }
 

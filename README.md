@@ -107,12 +107,12 @@ These are the 5 supported instructions.
 The macro system gives a powerful way to extend the language with new combinations of the existing instruction, with default values and parameter order of your choosing.
 
 ```python
-:loop
+loop:
     jump    loop    # will be expanded to the contents of the macro `jump`, with the argument `loop` as value for parameter `label`
 
 # Define macro `jump`
 %jump     label # parameter list with `,` separated identifiers that you can use inside the macro
-:ip             # label definitions work inside macros as well and will be modified in macro expansion
+ip:             # label definitions work inside macros as well and will be modified in macro expansion
                 # so that each expansion gets a unique label. "ip" is always defined as a label to the 
                 # current operation where it is used so here I would actually recommend against defining
                 # it, but it works and is here for demonstration purposes.
@@ -159,7 +159,7 @@ Used to define Read Only Memory. Will be placed in RAM memory space and read fro
 ## Labels
 
 ```python
-:loop
+loop:
     jump    loop
 
 %jump     label
@@ -168,7 +168,7 @@ Used to define Read Only Memory. Will be placed in RAM memory space and read fro
 %
 ```
 
-Lines starting with `:` followed by just an identifier define a label (to a value set by the assembler) which can be used like any constant, except not inside expressions of other directives. Here the output of the `const` instruction is to the `"jump"`  register which hold the instruction pointer. The `[J]` value will be a relative jump backwards this many steps! For forward jumps use negative values! `ip` will be resolved to the address of the instruction it is currently used in, after macro expansion and `.define` expansion. `jump` will set the intruction pointer to the label value. It calculates the relative jump necessary to do the static jump by "subtracting" the current `ip` and "adding" the target label address, with adjustment of "2" to compensate for the duration of the jump macro (const + nop).
+Lines starting with an identifier followed by `:` define a label (to a value set by the assembler) which can be used like any constant, except not inside expressions of other directives. Here the output of the `const` instruction is to the `"jump"`  register which hold the instruction pointer. The `[J]` value will be a relative jump backwards this many steps! For forward jumps use negative values! `ip` will be resolved to the address of the instruction it is currently used in, after macro expansion and `.define` expansion. `jump` will set the intruction pointer to the label value. It calculates the relative jump necessary to do the static jump by "subtracting" the current `ip` and "adding" the target label address, with adjustment of "2" to compensate for the duration of the jump macro (const + nop).
 
 # TODO
 
@@ -193,6 +193,8 @@ Lines starting with `:` followed by just an identifier define a label (to a valu
         - Will need blueprint string decoder added to interface
     - 1 tick jump possible?
 
+There are some keywords that are used for unrelated projects and will not be further documented here. Defining `SIC1` will change the behaviour to not produce Combinassembly blueprints.
+
 # Executing
 
 *NEW* Firefox devtools now include "Local Mode", a simple file server. Just open index.html and the devtools and at the top of devtools you will be prompted to run the file through "Local Mode". Once configured (just press the buttons to proceed) you get the web tool executed locally without any additional software.
@@ -201,7 +203,7 @@ Alternativly, if you are using a browser without local mode and python3 is insta
 
     python3 -m http.server
 
-or use another [simple file server of your choice](https://developer.mozilla.org/en-US/docs/Learn/Common_questions/Tools_and_setup/set_up_a_local_testing_server) from project directory and navigate to <localhost:8000>
+or use another [simple file server of your choice](https://developer.mozilla.org/en-US/docs/Learn/Common_questions/Tools_and_setup/set_up_a_local_testing_server) from project directory and navigate to <localhost:8000>. Deno can also be used as a file server.
 
 Or from command line if you want to avoid using a browser, install `deno` to run JavaScript files:
 
