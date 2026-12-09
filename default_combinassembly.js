@@ -1,15 +1,15 @@
 let default_combinassembly = `# this is a comment, starts with the '#' and ends when this line does.
-# :init
+# init:
 #     stack_setup
     # stack_setup is used by fibonacci_recursive but not needed for fibonacci_sequence_iterator
-:main
+main:
                                     # calculate fibonacci(16) = 987, with f(0) = 0. [0, 1, 1, 2, 3, 5, 8, 13, 21, 34]
     set     [V] 16, "ic" 1
     jump    fibonacci_sequence_iterator
-:end
+end:
     halt                            # the return value will be at register ic 0 when the program finishes.
 
-:fibonacci_sequence_iterator
+fibonacci_sequence_iterator:
 
 .define b "ic" 0
 .define n "ic" 1
@@ -28,7 +28,7 @@ let default_combinassembly = `# this is a comment, starts with the '#' and ends 
     set     [V] 1, a                # a = 1
     set     [V] 1, b                # b = 1
 
-:loop
+loop:
     mov     i, t                    # t = i      (i contains signal [I])
     add     n, t                    # t += n     (n contains signal [V])
     nop
@@ -58,7 +58,7 @@ let default_combinassembly = `# this is a comment, starts with the '#' and ends 
 
 ##   ### Recursive and (very) slow fibonacci function, doing f(n) = f(n-1) + f(n-2)
 ##   ### Uses signal [V] for both argument and return value, to simplify cases for n <= 1
-##   :fibonacci_recursive
+##   fibonacci_recursive:
 ##     branch  fib_ret, [V], "≤", 1, "ic" 1  # stop recursion and return immediately for cases f(0) = 0, f(1) = 1
 
 ##     # calculate f(n-1)
@@ -77,7 +77,7 @@ let default_combinassembly = `# this is a comment, starts with the '#' and ends 
 ##     nop
 ##     add     "ic" 1, "ic" 0 # add calculated value of f(n-1) to the return value of f(n-2) and return that
 ##     return
-##   :fib_ret
+##   fib_ret:
 ##     mov     "ic" 1, "ic" 0 # "return n"
 ##     return
 
