@@ -20,6 +20,9 @@ for await (const chunk of Deno.stdin.readable) {
   const text = decoder.decode(chunk);
   stdin_source += text
 }
-console.log(run_assembler(stdin_source)['bp-string'])
+let a = run_assembler(stdin_source)
+let o
+for (let k in a) o = a[k]
+console.log(o)
 
 
